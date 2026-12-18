@@ -6,7 +6,8 @@
 
 <svelte:head>
 	<title>Administración · Delegado</title>
-	<!-- Que los buscadores no la indexen. Esto no la protege: eso lo hará el candado. -->
+	<!-- Que los buscadores no la indexen. Esto no la protege: eso lo hace el candado de
+	     hooks.server.ts. -->
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
@@ -16,7 +17,12 @@
 			<p class="marca">Delegado</p>
 			<h1>Administración</h1>
 		</div>
-		<a href="/" class="al-sitio">Ir al sitio</a>
+		<nav class="acciones">
+			<a href="/" class="boton">Ir al sitio</a>
+			<form method="POST" action="/admin/salir">
+				<button type="submit" class="boton">Salir</button>
+			</form>
+		</nav>
 	</header>
 
 	<!-- Cada página de /admin se pinta dentro de este panel. -->
@@ -62,26 +68,38 @@
 		text-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
 	}
 
-	.al-sitio {
+	.acciones {
 		flex: none;
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.acciones form {
+		display: contents;
+	}
+
+	.boton {
 		padding: 0.5rem 0.95rem;
 		border: 1px solid rgba(255, 255, 255, 0.28);
 		border-radius: 999px;
 		background: rgba(255, 255, 255, 0.08);
 		color: rgba(255, 255, 255, 0.9);
+		font: inherit;
 		font-size: 0.9rem;
+		line-height: normal;
 		text-decoration: none;
+		cursor: pointer;
 		transition:
 			background 0.15s,
 			border-color 0.15s;
 	}
 
-	.al-sitio:hover {
+	.boton:hover {
 		background: rgba(255, 255, 255, 0.16);
 		border-color: rgba(255, 255, 255, 0.45);
 	}
 
-	.al-sitio:focus-visible {
+	.boton:focus-visible {
 		outline: 2px solid #fff;
 		outline-offset: 2px;
 	}
