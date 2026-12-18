@@ -1,0 +1,63 @@
+// Lo que devuelve delegado-api (ver delegado-api/main.py y rag.py).
+
+export type Base = {
+	id: string;
+	nombre: string;
+	modelo_embedding: string;
+	chunk_size: number;
+	creada: string | null;
+	documentos: number;
+	fragmentos: number;
+};
+
+export type Documento = {
+	nombre: string;
+	fragmentos: number;
+	paginas: number | null;
+	paginas_ocr: number;
+	origen: 'archivo' | 'texto' | null;
+	tamano_bytes: number | null;
+	subido: string | null;
+};
+
+export type EstadoTrabajo = 'en_cola' | 'procesando' | 'listo' | 'duplicado' | 'error';
+
+export type Trabajo = {
+	id: string;
+	base: string;
+	documento: string;
+	estado: EstadoTrabajo;
+	mensaje: string;
+	resultado: Record<string, unknown> | null;
+	creado: number;
+	terminado: number | null;
+};
+
+export type EstadoApi = {
+	openai: boolean;
+	ocr: { tesseract: string | null; idiomas: string[]; poppler: boolean; disponible: boolean };
+	modelos_embedding: string[];
+	modelo_embedding_default: string;
+	chunk: { min: number; max: number; default: number };
+	extensiones: string[];
+	tamano_max_bytes: number;
+};
+
+export type Resultado = {
+	documento: string;
+	pagina: number | null;
+	pagina_fin: number | null; // si el fragmento cruza de página
+	ocr: boolean;
+	similitud: number;
+	texto: string;
+};
+
+export type ElementoHistorial = {
+	base: string;
+	base_nombre: string;
+	base_activa: boolean;
+	documento: string;
+	activo: boolean;
+	tamano_bytes: number;
+	modificado: string;
+};

@@ -8,5 +8,13 @@ export const variables = defineEnvVars({
 		description: 'Contraseña de /admin. Si falta, en producción /admin queda cerrado.',
 		// Opcional: devolver undefined es válido. El candado decide qué hacer si no está.
 		schema: (valor) => valor || undefined
+	},
+	API_URL: {
+		description: 'Dónde escucha delegado-api. En el droplet y en local es el mismo puerto.',
+		schema: (valor) => (valor || 'http://127.0.0.1:8008').replace(/\/+$/, '')
+	},
+	API_TOKEN: {
+		description: 'Secreto compartido con delegado-api (header X-Api-Token). Mismo valor en los dos .env.',
+		schema: (valor) => valor || undefined
 	}
 });

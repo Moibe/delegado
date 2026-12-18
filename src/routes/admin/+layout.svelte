@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '#lib/admin.css';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,7 +16,7 @@
 	<header class="cabecera">
 		<div>
 			<p class="marca">Delegado</p>
-			<h1>Administración</h1>
+			<h1><a href="/admin">Administración</a></h1>
 		</div>
 		<nav class="acciones">
 			<a href="/" class="boton">Ir al sitio</a>
@@ -66,6 +67,17 @@
 		font-weight: 700;
 		color: #fff;
 		text-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+	}
+
+	h1 a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	h1 a:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 4px;
+		border-radius: 0.25rem;
 	}
 
 	.acciones {

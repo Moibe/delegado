@@ -23,9 +23,11 @@ jobs:
             # fetch + reset --keep en vez de pull: si la historia se reescribe, un pull se
             # traba con "divergent branches"; --keep mueve la rama pero aborta en vez de
             # borrar un cambio local hecho en el servidor. No toca .env (va en .gitignore).
+            # BODY_SIZE_LIMIT: adapter-node corta en 512K y /admin sube documentos de hasta
+            # 50 MB (nginx deja pasar 60M; ver nx-routes/delegado.moibe.me).
             - name: deploy on droplet
               run: |
-                  ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm use node >/dev/null && { [ -d ~/code/delegado ] || git clone git@github.com:Moibe/delegado.git ~/code/delegado; } && cd ~/code/delegado && git checkout main && git fetch origin main && git reset --keep FETCH_HEAD && npm ci && npm run build && { [ -f .env ] && set -a && . ./.env && set +a || true; } && export PORT="${PORT:-2027}" HOST="${HOST:-127.0.0.1}" && { pm2 delete delegado >/dev/null 2>&1 || true; } && pm2 start build/index.js --name delegado --update-env && pm2 save && sleep 2 && curl -fsS -o /dev/null -w "local http=%{http_code}\n" http://127.0.0.1:2027/'
+                  ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm use node >/dev/null && { [ -d ~/code/delegado ] || git clone git@github.com:Moibe/delegado.git ~/code/delegado; } && cd ~/code/delegado && git checkout main && git fetch origin main && git reset --keep FETCH_HEAD && npm ci && npm run build && { [ -f .env ] && set -a && . ./.env && set +a || true; } && export PORT="${PORT:-2027}" HOST="${HOST:-127.0.0.1}" BODY_SIZE_LIMIT="${BODY_SIZE_LIMIT:-60M}" && { pm2 delete delegado >/dev/null 2>&1 || true; } && pm2 start build/index.js --name delegado --update-env && pm2 save && sleep 2 && curl -fsS -o /dev/null -w "local http=%{http_code}\n" http://127.0.0.1:2027/'
 
             - name: cleanup
               run: rm -rf ~/.ssh
