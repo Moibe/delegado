@@ -80,6 +80,15 @@
 	</ul>
 {/if}
 
+{#if data.estado}
+	<!-- Qué ve el API, sin valores: si entró cada key de OpenAI y si hay OCR. -->
+	<p class="servicios">
+		<span class:si={data.estado.openai_keys.principal}>Key principal de OpenAI</span>
+		<span class:si={data.estado.openai_keys.respaldo}>Key de respaldo</span>
+		<span class:si={data.estado.ocr.disponible}>OCR</span>
+	</p>
+{/if}
+
 <!-- ── Nueva base ── -->
 <Modal bind:abierto={creando} titulo="Nueva base de conocimiento" {ocupado}>
 	{#if data.estado}
@@ -166,6 +175,32 @@
 
 	.avisos:empty {
 		display: none;
+	}
+
+	.servicios {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1.1rem;
+		margin: auto 0 0;
+		padding-top: 1.5rem;
+		font-size: 0.8rem;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.servicios span::before {
+		content: '–';
+		display: inline-block;
+		width: 1.1em;
+		font-weight: 700;
+	}
+
+	.servicios span.si {
+		color: rgba(255, 255, 255, 0.85);
+	}
+
+	.servicios span.si::before {
+		content: '✓';
+		color: #86efac;
 	}
 
 	.bases {

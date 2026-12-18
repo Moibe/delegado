@@ -35,6 +35,7 @@ export type Trabajo = {
 
 export type EstadoApi = {
 	openai: boolean;
+	openai_keys: { principal: boolean; respaldo: boolean }; // configuradas o no; nunca el valor
 	ocr: { tesseract: string | null; idiomas: string[]; poppler: boolean; disponible: boolean };
 	modelos_embedding: string[];
 	modelo_embedding_default: string;
