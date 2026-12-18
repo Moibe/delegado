@@ -34,6 +34,11 @@
 	}
 </script>
 
+<!-- Título propio: al volver de /admin, Svelte no restaura el título anterior. -->
+<svelte:head>
+	<title>Delegado</title>
+</svelte:head>
+
 <main class="lienzo">
 	<form class="campo" onsubmit={preguntar}>
 		<textarea
