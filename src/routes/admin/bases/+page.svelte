@@ -96,7 +96,7 @@
 			<label class="campo">
 				<span>Nombre</span>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input type="text" name="nombre" maxlength="120" required autofocus placeholder="Ej. Reglamento interno" />
+				<input type="text" name="nombre" maxlength="120" required autofocus autocomplete="off" placeholder="Ej. Reglamento interno" />
 			</label>
 			<label class="campo">
 				<span>Modelo de embedding</span>
@@ -131,7 +131,7 @@
 			<label class="campo">
 				<span>Nombre</span>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input type="text" name="nombre" maxlength="120" required autofocus value={renombrando.nombre} />
+				<input type="text" name="nombre" maxlength="120" required autofocus autocomplete="off" value={renombrando.nombre} />
 				<p class="ayuda">Solo cambia cómo se muestra. El identificador <code>{renombrando.id}</code> se queda igual.</p>
 			</label>
 			{#if errorDe('renombrar')}

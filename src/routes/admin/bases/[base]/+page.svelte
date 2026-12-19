@@ -371,7 +371,7 @@
 			};
 		}}
 	>
-		<input type="search" name="pregunta" required placeholder="¿Cuántos días de vacaciones tengo?" value={form?.accion === 'buscar' ? form.pregunta : ''} aria-label="Pregunta de prueba" />
+		<input type="search" name="pregunta" required autocomplete="off" placeholder="¿Cuántos días de vacaciones tengo?" value={form?.accion === 'buscar' ? form.pregunta : ''} aria-label="Pregunta de prueba" />
 		<select name="k" aria-label="Cuántos fragmentos">
 			<option value="3">3 fragmentos</option>
 			<option value="5" selected>5 fragmentos</option>
@@ -409,12 +409,12 @@
 		<label class="campo">
 			<span>Nombre</span>
 			<!-- svelte-ignore a11y_autofocus -->
-			<input type="text" name="nombre" maxlength="170" required autofocus placeholder="horario-de-atencion" />
+			<input type="text" name="nombre" maxlength="170" required autofocus autocomplete="off" placeholder="horario-de-atencion" />
 			<p class="ayuda">Se guarda como un documento .txt más. Si ya existe uno con ese nombre, se reemplaza.</p>
 		</label>
 		<label class="campo">
 			<span>Texto</span>
-			<textarea name="contenido" rows="9" required placeholder={'P: ¿Cuál es el horario de atención?\nR: Lunes a viernes de 9 a 18 h.'}></textarea>
+			<textarea name="contenido" rows="9" required autocomplete="off" placeholder={'P: ¿Cuál es el horario de atención?\nR: Lunes a viernes de 9 a 18 h.'}></textarea>
 		</label>
 		{#if errorDe('texto')}
 			<p class="error">{errorDe('texto')}</p>
