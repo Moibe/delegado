@@ -6,7 +6,10 @@ import { API_TOKEN, API_URL } from '$app/env/private';
 export class ErrorApi extends Error {
 	constructor(
 		public estado: number,
-		mensaje: string
+		mensaje: string,
+		/** Falla de nuestra infraestructura (falta el token, el API no contesta), no del API.
+		 *  Su mensaje sirve en /admin pero no se le muestra a quien pregunta en la portada. */
+		public interno = false
 	) {
 		super(mensaje);
 	}
@@ -27,7 +30,7 @@ function mensajeDelCuerpo(cuerpo: unknown, estado: number): string {
 
 /** La respuesta cruda (para pasar archivos tal cual). Lanza ErrorApi si no es 2xx. */
 export async function llamarApi(ruta: string, init: RequestInit = {}): Promise<Response> {
-	if (!API_TOKEN) throw new ErrorApi(503, 'Falta API_TOKEN en el .env de delegado.');
+	if (!API_TOKEN) throw new ErrorApi(503, 'Falta API_TOKEN en el .env de delegado.', true);
 
 	const headers = new Headers(init.headers);
 	headers.set('x-api-token', API_TOKEN);
@@ -36,7 +39,7 @@ export async function llamarApi(ruta: string, init: RequestInit = {}): Promise<R
 	try {
 		respuesta = await fetch(`${API_URL}${ruta}`, { ...init, headers });
 	} catch {
-		throw new ErrorApi(503, 'No se pudo conectar con delegado-api. ¿Está corriendo?');
+		throw new ErrorApi(503, 'No se pudo conectar con delegado-api. ¿Está corriendo?', true);
 	}
 	if (!respuesta.ok) {
 		const cuerpo = await respuesta.json().catch(() => null);

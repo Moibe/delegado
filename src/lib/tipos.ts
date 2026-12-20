@@ -8,6 +8,7 @@ export type Base = {
 	creada: string | null;
 	documentos: number;
 	fragmentos: number;
+	principal: boolean; // la que contesta en la página principal
 };
 
 export type Documento = {
@@ -62,3 +63,13 @@ export type ElementoHistorial = {
 	tamano_bytes: number;
 	modificado: string;
 };
+
+// La respuesta de la portada llega en streaming, una línea JSON por evento (ver /preguntar).
+export type Fuente = { documento: string; pagina: number | null; pagina_fin: number | null };
+
+export type EventoRespuesta =
+	| { tipo: 'fuentes'; fuentes: Fuente[] }
+	| { tipo: 'texto'; texto: string }
+	| { tipo: 'aviso'; mensaje: string }
+	| { tipo: 'error'; mensaje: string }
+	| { tipo: 'fin' };

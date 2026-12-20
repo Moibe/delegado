@@ -50,6 +50,9 @@
 	{#if errorDe('borrar')}
 		<p class="error">{errorDe('borrar')}</p>
 	{/if}
+	{#if errorDe('principal')}
+		<p class="error">{errorDe('principal')}</p>
+	{/if}
 </div>
 
 {#if !data.error && data.bases.length === 0}
@@ -62,12 +65,25 @@
 		{#each data.bases as base (base.id)}
 			<li>
 				<a class="principal" href="/admin/bases/{base.id}">
-					<span class="nombre">{base.nombre} <code>{base.id}</code></span>
+					<span class="nombre">
+						{base.nombre} <code>{base.id}</code>
+						{#if base.principal}
+							<span class="insignia portada" title="La página principal contesta con esta base">Página principal</span>
+						{/if}
+					</span>
 					<span class="detalle">
 						{plural(base.documentos, 'documento')} · {plural(base.fragmentos, 'fragmento')} · {base.modelo_embedding} · fragmentos de {base.chunk_size.toLocaleString('es-MX')} caracteres
 					</span>
 				</a>
 				<div class="acciones">
+					{#if !base.principal}
+						<form method="POST" action="?/principal" use:enhance>
+							<input type="hidden" name="base" value={base.id} />
+							<button class="btn icono" title="Usar en la página principal" aria-label="Usar {base.nombre} en la página principal">
+								<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+							</button>
+						</form>
+					{/if}
 					<button class="btn icono" title="Renombrar" aria-label="Renombrar {base.nombre}" onclick={() => (renombrando = base)}>
 						<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
 					</button>
@@ -249,6 +265,13 @@
 	.nombre {
 		font-weight: 700;
 		color: #fff;
+	}
+
+	.insignia.portada {
+		margin-left: 0.25rem;
+		vertical-align: 0.1em;
+		background: rgba(134, 239, 172, 0.22);
+		color: #dcfce7;
 	}
 
 	.detalle {

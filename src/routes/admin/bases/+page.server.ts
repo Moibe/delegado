@@ -41,6 +41,16 @@ export const actions: Actions = {
 		return { accion: 'renombrar' };
 	},
 
+	principal: async ({ request }) => {
+		const datos = await request.formData();
+		try {
+			await api('/principal', { metodo: 'PUT', json: { base: texto(datos, 'base') } });
+		} catch (e) {
+			return fail(estadoDe(e), { accion: 'principal', error: mensajeDe(e) });
+		}
+		return { accion: 'principal' };
+	},
+
 	borrar: async ({ request }) => {
 		const datos = await request.formData();
 		try {
