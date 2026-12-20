@@ -67,8 +67,17 @@ export type ElementoHistorial = {
 // La respuesta de la portada llega en streaming, una línea JSON por evento (ver /preguntar).
 export type Fuente = { documento: string; pagina: number | null; pagina_fin: number | null };
 
+/** Un turno ya contestado: lo que se manda como historial para las preguntas de seguimiento. */
+export type TurnoPrevio = { pregunta: string; respuesta: string };
+
+// Cuánto historial viaja con cada pregunta: la página lo recorta así antes de mandarlo y
+// /preguntar lo vuelve a recortar igual. El API usa los mismos 4 turnos y solo 3,000 caracteres
+// de cada respuesta (con más le marca al modelo que va recortada).
+export const HISTORIAL_TURNOS = 4;
+export const HISTORIAL_RESPUESTA_MAX = 6000;
+
 export type EventoRespuesta =
-	| { tipo: 'fuentes'; fuentes: Fuente[] }
+	| { tipo: 'fuentes'; fuentes: Fuente[]; consulta?: string } // consulta: con qué se buscó
 	| { tipo: 'texto'; texto: string }
 	| { tipo: 'aviso'; mensaje: string }
 	| { tipo: 'error'; mensaje: string }

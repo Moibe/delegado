@@ -1,26 +1,30 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { agruparFuentes, formatear } from '#lib/respuesta.ts';
-	import type { EventoRespuesta, Fuente } from '#lib/tipos.ts';
+	import { HISTORIAL_RESPUESTA_MAX, HISTORIAL_TURNOS, type EventoRespuesta, type Fuente, type TurnoPrevio } from '#lib/tipos.ts';
 
-	// inicio: solo el campo, centrado. buscando: ya se mandó la pregunta y no llega texto.
-	// escribiendo: llega la respuesta. listo: terminó (bien, con error o detenida).
-	type Fase = 'inicio' | 'buscando' | 'escribiendo' | 'listo';
+	// Una pregunta con su respuesta. buscando: ya se mandó y no llega texto. escribiendo: llega
+	// la respuesta. listo: terminó (bien, con error o detenida).
+	type Turno = {
+		id: number;
+		pregunta: string;
+		texto: string;
+		fuentes: Fuente[];
+		aviso: string | null;
+		error: string | null;
+		fase: 'buscando' | 'escribiendo' | 'listo';
+	};
 
 	let pregunta = $state('');
 	let campo: HTMLTextAreaElement;
-
-	let fase = $state<Fase>('inicio');
-	let hecha = $state(''); // la pregunta que se está contestando
-	let texto = $state('');
-	let fuentes = $state<Fuente[]>([]);
-	let aviso = $state<string | null>(null);
-	let error = $state<string | null>(null);
+	let turnos = $state<Turno[]>([]);
 	let control: AbortController | null = null;
+	let siguienteId = 0;
 
 	const vacia = $derived(pregunta.trim() === '');
-	const contestando = $derived(fase === 'buscando' || fase === 'escribiendo');
-	const html = $derived(formatear(texto));
-	const grupos = $derived(agruparFuentes(fuentes));
+	const actual = $derived(turnos.at(-1));
+	const contestando = $derived(!!actual && actual.fase !== 'listo');
+	const conversando = $derived(turnos.length > 0);
 
 	// Al abrir la página el cursor ya está en el campo, como en ChatGPT, Claude o Gemini.
 	$effect(() => {
@@ -48,14 +52,14 @@
 	/** Un error con un mensaje pensado para quien pregunta (los demás se ven como "se cortó"). */
 	class Falla extends Error {}
 
-	function aplicar(evento: EventoRespuesta) {
-		if (evento.tipo === 'fuentes') fuentes = evento.fuentes;
+	function aplicar(turno: Turno, evento: EventoRespuesta) {
+		if (evento.tipo === 'fuentes') turno.fuentes = evento.fuentes;
 		else if (evento.tipo === 'texto') {
-			fase = 'escribiendo';
-			texto += evento.texto;
-		} else if (evento.tipo === 'aviso') aviso = evento.mensaje;
+			turno.fase = 'escribiendo';
+			turno.texto += evento.texto;
+		} else if (evento.tipo === 'aviso') turno.aviso = evento.mensaje;
 		else if (evento.tipo === 'error') throw new Falla(evento.mensaje);
-		else if (evento.tipo === 'fin') fase = 'listo';
+		else if (evento.tipo === 'fin') turno.fase = 'listo';
 	}
 
 	async function preguntar(e: SubmitEvent) {
@@ -63,24 +67,31 @@
 		const nueva = pregunta.trim();
 		if (!nueva || contestando) return;
 
+		// Los turnos anteriores, para entender las preguntas de seguimiento ("¿y si tengo 25
+		// años?"). Solo los que sí tienen respuesta: uno fallido no le aporta contexto al modelo.
+		const historial: TurnoPrevio[] = turnos
+			.filter((t) => t.texto && !t.error)
+			.slice(-HISTORIAL_TURNOS)
+			.map((t) => ({ pregunta: t.pregunta, respuesta: t.texto.slice(0, HISTORIAL_RESPUESTA_MAX) }));
+
+		turnos.push({ id: siguienteId++, pregunta: nueva, texto: '', fuentes: [], aviso: null, error: null, fase: 'buscando' });
+		const turno = turnos[turnos.length - 1]; // el de la lista (reactivo), no el objeto literal
 		const mio = new AbortController();
 		control = mio;
-		hecha = nueva;
-		texto = '';
-		fuentes = [];
-		aviso = null;
-		error = null;
-		fase = 'buscando';
 		pregunta = '';
 		// En el celular se cierra el teclado, que si no tapa la respuesta.
 		if (matchMedia('(pointer: coarse)').matches) campo.blur();
-		window.scrollTo({ top: 0 });
+
+		// La pregunta nueva sube hasta arriba, como en ChatGPT, y la respuesta se escribe debajo.
+		await tick();
+		if (turnos.length === 1) window.scrollTo({ top: 0 });
+		else document.getElementById(`turno-${turno.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 		try {
 			const r = await fetch('/preguntar', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ pregunta: nueva }),
+				body: JSON.stringify({ pregunta: nueva, historial }),
 				signal: mio.signal
 			});
 			if (!r.ok || !r.body) {
@@ -96,32 +107,42 @@
 				pendiente += value;
 				const lineas = pendiente.split('\n');
 				pendiente = lineas.pop() ?? '';
-				for (const linea of lineas) if (linea.trim()) aplicar(JSON.parse(linea));
+				for (const linea of lineas) if (linea.trim()) aplicar(turno, JSON.parse(linea));
 			}
-			if (pendiente.trim()) aplicar(JSON.parse(pendiente));
-			// `aplicar` cambia `fase` y TypeScript no lo ve (la daría todavía por 'buscando').
-			if ((fase as Fase) !== 'listo') throw new Error('El stream terminó sin "fin".');
+			if (pendiente.trim()) aplicar(turno, JSON.parse(pendiente));
+			if (turno.fase !== 'listo') throw new Error('El stream terminó sin "fin".');
 		} catch (err) {
 			if (mio.signal.aborted) return; // lo detuvo quien pregunta: detener() ya acomodó todo
-			error = err instanceof Falla ? err.message : 'Se cortó la conexión. Intenta de nuevo.';
-			fase = 'listo';
+			turno.error = err instanceof Falla ? err.message : 'Se cortó la conexión. Intenta de nuevo.';
+			turno.fase = 'listo';
 		} finally {
 			if (control === mio) control = null;
 		}
 	}
 
 	function detener() {
+		const turno = actual;
 		control?.abort();
 		control = null;
-		if (texto) {
-			fase = 'listo';
-			aviso = 'Detuviste la respuesta.';
+		if (!turno) return;
+		if (turno.texto) {
+			turno.fase = 'listo';
+			turno.aviso = 'Detuviste la respuesta.';
 		} else {
-			// Aún no había respuesta: se regresa la pregunta al campo, como si no se hubiera enviado.
-			fase = 'inicio';
-			pregunta = hecha;
+			// Aún no había respuesta: la pregunta regresa al campo, como si no se hubiera enviado.
+			turnos.pop();
+			pregunta = turno.pregunta;
 			campo.focus();
 		}
+	}
+
+	function nuevaConversacion() {
+		control?.abort();
+		control = null;
+		turnos = [];
+		pregunta = '';
+		window.scrollTo({ top: 0 });
+		campo.focus();
 	}
 </script>
 
@@ -130,38 +151,55 @@
 	<title>Delegado</title>
 </svelte:head>
 
-<main class="lienzo" class:conversando={fase !== 'inicio'}>
-	{#if fase !== 'inicio'}
-		<article class="hilo" aria-busy={contestando}>
-			<h1 class="hecha">{hecha}</h1>
+<main class="lienzo" class:conversando>
+	<h1 class="oculto">Delegado</h1>
 
-			{#if fase === 'buscando'}
-				<p class="buscando" role="status">Buscando en los documentos…</p>
-			{/if}
+	{#if conversando}
+		<button type="button" class="nueva" onclick={nuevaConversacion} title="Nueva conversación" aria-label="Nueva conversación">
+			<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M12 20h9" />
+				<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+			</svg>
+			<span>Nueva conversación</span>
+		</button>
 
-			{#if texto}
-				<div class="respuesta" class:escribiendo={fase === 'escribiendo'}>{@html html}</div>
-			{/if}
+		<div class="hilo">
+			{#each turnos as turno, i (turno.id)}
+				<article id="turno-{turno.id}" class="turno" class:ultimo={i === turnos.length - 1} aria-busy={turno.fase !== 'listo'}>
+					<h2 class="hecha">{turno.pregunta}</h2>
 
-			{#if aviso}
-				<p class="nota">{aviso}</p>
-			{/if}
-			{#if error}
-				<p class="falla" role="alert">{error}</p>
-			{/if}
+					{#if turno.fase === 'buscando'}
+						<p class="buscando" role="status">Buscando en los documentos…</p>
+					{/if}
 
-			{#if fase === 'listo' && texto && grupos.length}
-				<div class="fuentes">
-					<span class="etiqueta">Fuentes</span>
-					<ul>
-						{#each grupos as grupo (grupo.documento)}
-							<!-- El separador va como expresión: Svelte quita el espacio suelto al inicio de una etiqueta. -->
-							<li>{grupo.documento}{#if grupo.paginas}<span class="paginas">{` · ${grupo.paginas}`}</span>{/if}</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
-		</article>
+					{#if turno.texto}
+						<div class="respuesta" class:escribiendo={turno.fase === 'escribiendo'}>{@html formatear(turno.texto)}</div>
+					{/if}
+
+					{#if turno.aviso}
+						<p class="nota">{turno.aviso}</p>
+					{/if}
+					{#if turno.error}
+						<p class="falla" role="alert">{turno.error}</p>
+					{/if}
+
+					{#if turno.fase === 'listo' && turno.texto}
+						{@const grupos = agruparFuentes(turno.fuentes)}
+						{#if grupos.length}
+							<div class="fuentes">
+								<span class="etiqueta">Fuentes</span>
+								<ul>
+									{#each grupos as grupo (grupo.documento)}
+										<!-- El separador va como expresión: Svelte quita el espacio suelto al inicio de una etiqueta. -->
+										<li>{grupo.documento}{#if grupo.paginas}<span class="paginas">{` · ${grupo.paginas}`}</span>{/if}</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+					{/if}
+				</article>
+			{/each}
+		</div>
 	{/if}
 
 	<div class="pie">
@@ -172,7 +210,7 @@
 				onkeydown={alTeclear}
 				rows="1"
 				maxlength="2000"
-				placeholder={fase === 'inicio' ? 'Pregunta lo que quieras' : 'Haz otra pregunta'}
+				placeholder={conversando ? 'Haz otra pregunta' : 'Pregunta lo que quieras'}
 				aria-label="Tu pregunta"
 			></textarea>
 			{#if contestando}
@@ -196,7 +234,7 @@
 				</button>
 			{/if}
 		</form>
-		{#if fase !== 'inicio'}
+		{#if conversando}
 			<p class="advertencia">Las respuestas salen de los documentos y pueden tener errores: confirma lo importante en la fuente.</p>
 		{/if}
 	</div>
@@ -214,13 +252,67 @@
 		padding: 1.5rem 1.5rem 12vh;
 	}
 
-	/* Con una respuesta en pantalla, el contenido corre desde arriba y el campo se queda fijo abajo. */
+	/* Con una conversación en pantalla, el contenido corre desde arriba y el campo se queda fijo abajo. */
 	.lienzo.conversando {
 		display: block;
 		/* El place-items del modo inicio también aplica en bloques (Chrome reciente): sin quitarlo,
 		   la columna se encoge al ancho de su texto en vez de medir 48rem. */
 		place-items: normal;
-		padding: 3rem 1.5rem 11rem;
+		padding: 3.5rem 1.5rem 11rem;
+	}
+
+	.oculto {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.nueva {
+		position: fixed;
+		top: 0.75rem;
+		right: 0.75rem;
+		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.5rem 0.9rem;
+		border: 1px solid rgba(255, 255, 255, 0.28);
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.12);
+		-webkit-backdrop-filter: blur(16px);
+		backdrop-filter: blur(16px);
+		color: #fff;
+		font: inherit;
+		font-size: 0.85rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition:
+			background 0.15s,
+			border-color 0.15s;
+	}
+
+	.nueva:hover {
+		background: rgba(255, 255, 255, 0.2);
+		border-color: rgba(255, 255, 255, 0.45);
+	}
+
+	.nueva:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 2px;
+	}
+
+	/* En el celular, solo el ícono. */
+	@media (max-width: 640px) {
+		.nueva {
+			padding: 0.55rem;
+		}
+
+		.nueva span {
+			display: none;
+		}
 	}
 
 	.pie {
@@ -338,11 +430,30 @@
 		color: rgba(255, 255, 255, 0.55);
 	}
 
-	/* ── La respuesta ── */
+	/* ── La conversación ── */
 
 	.hilo {
 		max-width: 48rem;
 		margin: 0 auto;
+	}
+
+	.turno {
+		/* Al subir una pregunta nueva hasta arriba, que no quede pegada al borde. */
+		scroll-margin-top: 1.5rem;
+	}
+
+	.turno + .turno {
+		margin-top: 2.25rem;
+		padding-top: 2.25rem;
+		border-top: 1px solid rgba(255, 255, 255, 0.14);
+	}
+
+	/* La última pregunta debe poder subir hasta arriba aunque su respuesta sea corta (como en
+	   ChatGPT): le falta altura si no ocupa casi toda la pantalla. 12.5rem = el relleno de abajo
+	   del lienzo más el margen de arriba. */
+	.turno.ultimo:not(:first-child) {
+		min-height: calc(100vh - 12.5rem);
+		min-height: calc(100dvh - 12.5rem);
 	}
 
 	.hecha {

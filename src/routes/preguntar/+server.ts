@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { ErrorApi, llamarApi } from '#lib/server/api.ts';
+import { HISTORIAL_RESPUESTA_MAX, HISTORIAL_TURNOS, type TurnoPrevio } from '#lib/tipos.ts';
 import type { RequestHandler } from './$types';
 
 // La pregunta de la portada. Es pública (no pasa por el candado de /admin): valida, limita y le
@@ -7,6 +8,10 @@ import type { RequestHandler } from './$types';
 // directo al navegador, sin esperar a que termine.
 
 const PREGUNTA_MAX = 2000; // el mismo tope que el API
+// La conversación previa viaja con cada pregunta. El cuerpo se acota aquí porque el
+// BODY_SIZE_LIMIT de la app (60M) está pensado para las subidas de /admin; lo que manda la
+// página ya recortado (4 × (2,000 + 6,000) caracteres) cabe de sobra.
+const CUERPO_MAX = 100_000;
 
 // Cada pregunta cuesta en OpenAI: un tope por IP evita que un script vacíe el saldo. Vive en
 // memoria (se reinicia con el proceso), suficiente para una sola instancia.
@@ -35,11 +40,19 @@ function esperaPara(ip: string): number {
 const NO_DISPONIBLE = 'Delegado no está disponible en este momento. Intenta más tarde.';
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+	if (Number(request.headers.get('content-length') ?? 0) > CUERPO_MAX) {
+		return json({ mensaje: 'La conversación es demasiado larga. Empieza una nueva.' }, { status: 413 });
+	}
 	let pregunta = '';
+	let historial: TurnoPrevio[] = [];
 	try {
-		const cuerpo: unknown = await request.json();
-		if (cuerpo && typeof cuerpo === 'object' && 'pregunta' in cuerpo && typeof cuerpo.pregunta === 'string') {
-			pregunta = cuerpo.pregunta.trim();
+		const cuerpo = JSON.parse(await request.text()) as { pregunta?: unknown; historial?: unknown };
+		if (typeof cuerpo.pregunta === 'string') pregunta = cuerpo.pregunta.trim();
+		if (Array.isArray(cuerpo.historial)) {
+			historial = cuerpo.historial
+				.filter((t): t is TurnoPrevio => typeof t?.pregunta === 'string' && typeof t?.respuesta === 'string')
+				.slice(-HISTORIAL_TURNOS)
+				.map((t) => ({ pregunta: t.pregunta.slice(0, PREGUNTA_MAX), respuesta: t.respuesta.slice(0, HISTORIAL_RESPUESTA_MAX) }));
 		}
 	} catch {
 		// cuerpo inválido: cae en "Escribe una pregunta."
@@ -66,7 +79,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 		respuesta = await llamarApi('/preguntar', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ pregunta })
+			body: JSON.stringify({ pregunta, historial })
 		});
 	} catch (e) {
 		const error = e instanceof ErrorApi ? e : new ErrorApi(500, NO_DISPONIBLE, true);
