@@ -155,7 +155,8 @@
 					<span class="etiqueta">Fuentes</span>
 					<ul>
 						{#each grupos as grupo (grupo.documento)}
-							<li>{grupo.documento}{#if grupo.paginas}<span class="paginas"> · {grupo.paginas}</span>{/if}</li>
+							<!-- El separador va como expresión: Svelte quita el espacio suelto al inicio de una etiqueta. -->
+							<li>{grupo.documento}{#if grupo.paginas}<span class="paginas">{` · ${grupo.paginas}`}</span>{/if}</li>
 						{/each}
 					</ul>
 				</div>
