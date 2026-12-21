@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '#lib/admin.css';
+	import SesionVencida from '#lib/SesionVencida.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -30,6 +31,9 @@
 	<main class="panel">
 		{@render children()}
 	</main>
+
+	<!-- Dentro de .admin para que le apliquen los estilos del panel (admin.css). -->
+	<SesionVencida />
 </div>
 
 <style>

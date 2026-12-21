@@ -2,6 +2,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Modal from '#lib/Modal.svelte';
 	import { plural } from '#lib/formato.ts';
+	import { conSesion, vencioEn } from '#lib/sesion.svelte.ts';
 	import type { Base } from '#lib/tipos.ts';
 	import type { PageProps } from './$types';
 
@@ -12,13 +13,14 @@
 	let borrando = $state<Base | null>(null);
 	let ocupado = $state(false);
 
-	// Cierra el modal solo si la acción salió bien; si falló, el error se ve adentro.
+	// Cierra el modal solo si la acción salió bien; si falló, el error se ve adentro. Con la sesión
+	// vencida, el modal de la sesión se abre encima y este se queda como estaba.
 	const conModal =
 		(cerrar: () => void): SubmitFunction =>
 		() => {
 			ocupado = true;
 			return async ({ result, update }) => {
-				await update();
+				if (!vencioEn(result)) await update();
 				ocupado = false;
 				if (result.type === 'success') cerrar();
 			};
@@ -77,7 +79,7 @@
 				</a>
 				<div class="acciones">
 					{#if !base.principal}
-						<form method="POST" action="?/principal" use:enhance>
+						<form method="POST" action="?/principal" use:enhance={conSesion}>
 							<input type="hidden" name="base" value={base.id} />
 							<button class="btn icono" title="Usar en la página principal" aria-label="Usar {base.nombre} en la página principal">
 								<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>

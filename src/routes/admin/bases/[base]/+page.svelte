@@ -4,6 +4,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Modal from '#lib/Modal.svelte';
 	import { bytes, fecha, plural } from '#lib/formato.ts';
+	import { sesionVencida, sesionViva, vencioEn } from '#lib/sesion.svelte.ts';
 	import type { Documento, EstadoTrabajo } from '#lib/tipos.ts';
 	import type { PageProps } from './$types';
 
@@ -76,14 +77,24 @@
 		if (subiendo) return;
 		subiendo = true;
 		while (porSubir.length > 0 && !destruido) {
-			const { clave, archivo } = porSubir.shift()!;
-			await subirUno(clave, archivo);
+			const { clave, archivo } = porSubir[0];
+			// Antes de cada archivo, que la sesión siga viva: si venció, nginx recibiría el archivo
+			// completo (la barra llegaría a 100%) y apenas entonces el candado lo rechazaría.
+			const resultado = (await sesionViva()) ? await subirUno(clave, archivo) : 'sesion';
+			if (resultado === 'sesion') {
+				// La fila se queda en pausa y sigue sola al volver a entrar desde el modal.
+				for (const p of porSubir) actualizar(p.clave, { estado: 'esperando', mensaje: 'Se subirá cuando vuelvas a entrar', progreso: null });
+				sesionVencida(() => void subirPendientes());
+				break;
+			}
+			porSubir.shift();
 		}
 		subiendo = false;
 	}
 
-	// XMLHttpRequest y no fetch: fetch no informa cuánto lleva subido.
-	function subirUno(clave: string, archivo: File): Promise<void> {
+	// XMLHttpRequest y no fetch: fetch no informa cuánto lleva subido. Contesta 'sesion' si el
+	// candado lo rechazó (la sesión venció mientras subía): entonces el archivo sigue en la fila.
+	function subirUno(clave: string, archivo: File): Promise<'terminado' | 'sesion'> {
 		return new Promise((resolver) => {
 			const datos = new FormData();
 			datos.append('archivo', archivo);
@@ -97,10 +108,7 @@
 				actualizar(clave, { progreso, mensaje: `Subiendo… ${Math.round(progreso * 100)}%` });
 			};
 			xhr.onload = () => {
-				if (xhr.status === 401) {
-					location.href = '/admin/entrar'; // la sesión venció
-					return resolver();
-				}
+				if (xhr.status === 401) return resolver('sesion');
 				let cuerpo: { id?: string; estado?: EstadoTrabajo; mensaje?: string } | null = null;
 				try {
 					cuerpo = JSON.parse(xhr.responseText);
@@ -121,11 +129,11 @@
 						(xhr.status === 413 ? 'El archivo es demasiado grande para el servidor.' : `Error ${xhr.status} al subir.`);
 					actualizar(clave, { estado: 'error', mensaje, progreso: null });
 				}
-				resolver();
+				resolver('terminado');
 			};
 			xhr.onerror = () => {
 				actualizar(clave, { estado: 'error', mensaje: 'Se cortó la conexión al subir.', progreso: null });
-				resolver();
+				resolver('terminado');
 			};
 			actualizar(clave, { estado: 'subiendo', mensaje: 'Subiendo… 0%', progreso: 0 });
 			xhr.send(datos);
@@ -142,12 +150,13 @@
 		if (pendientes.length === 0) return;
 
 		let entroAlguno = false;
+		let vencio = false;
 		await Promise.all(
 			pendientes.map(async (e) => {
 				try {
 					const respuesta = await fetch(`/admin/bases/${base.id}/trabajos/${e.trabajo}`);
 					if (respuesta.status === 401) {
-						location.href = '/admin/entrar';
+						vencio = true;
 						return;
 					}
 					const t = await respuesta.json();
@@ -162,6 +171,15 @@
 				}
 			})
 		);
+		// Sesión vencida: el seguimiento se retoma al volver a entrar. Hasta entonces no se recarga
+		// nada (con la sesión vencida, recargar los datos mandaría a la entrada).
+		if (vencio) {
+			sesionVencida(() => {
+				if (entroAlguno) void invalidateAll();
+				vigilar();
+			});
+			return;
+		}
 		// Un documento nuevo cambia la lista y los totales.
 		if (entroAlguno) await invalidateAll();
 		vigilar();
@@ -189,12 +207,14 @@
 	let ocupado = $state(false);
 	let buscando = $state(false);
 
+	// Con la sesión vencida, el modal de la sesión se abre encima y este se queda como estaba
+	// (con lo escrito) para mandarlo otra vez al volver a entrar.
 	const conModal =
 		(cerrar: () => void): SubmitFunction =>
 		() => {
 			ocupado = true;
 			return async ({ result, update }) => {
-				await update();
+				if (!vencioEn(result)) await update();
 				ocupado = false;
 				if (result.type === 'success') cerrar();
 			};
@@ -365,8 +385,8 @@
 		class="buscador"
 		use:enhance={() => {
 			buscando = true;
-			return async ({ update }) => {
-				await update({ reset: false });
+			return async ({ result, update }) => {
+				if (!vencioEn(result)) await update({ reset: false });
 				buscando = false;
 			};
 		}}
